@@ -16,18 +16,25 @@ namespace MeiBaiNotes
         private bool _isInitializing;
         private bool _allowPermanentClose;
 
-        // UI Elements
+        // UI Elements: Outer Frame & Header
         private Border _outerBorder;
         private Border _headerBorder;
-        private TextBox _titleBox;
+        private Border _titlePillBorder;
+        private TextBlock _titleDisplayLabel;
+        private TextBox _titleEditBox;
+        private Border _headerDragZone;
+
         private Border _btnNew;
         private Border _btnMode;
         private Border _btnPin;
         private Border _btnLock;
         private Border _btnList;
+        private Border _btnSettings;
         private Border _btnMore;
         private Border _btnClose;
 
+        // UI Elements: Inner Content Box
+        private Border _innerBorder;
         private Grid _bodyContainer;
         private Grid _textModePanel;
         private TextBox _editorBox;
@@ -38,6 +45,7 @@ namespace MeiBaiNotes
         private Border _addTodoBtn;
         private TextBlock _clearDoneLink;
 
+        // UI Elements: Footer (part of Outer Frame)
         private Border _footerBorder;
         private TextBlock _statusText;
         private TextBlock _gripGlyph;
@@ -51,7 +59,7 @@ namespace MeiBaiNotes
         {
             _controller = controller;
             _note = note;
-            _palette = ThemeManager.Get(_note.ThemeKey);
+            _palette = ThemeManager.ResolveForNote(_note);
             _isInitializing = true;
 
             Resources.MergedDictionaries.Add(UiHelpers.GetSharedStyles());
@@ -59,10 +67,10 @@ namespace MeiBaiNotes
             Title = string.IsNullOrWhiteSpace(_note.Title) ? "米白便签" : _note.Title;
             Icon = UiHelpers.LoadWindowIcon();
             WindowStyle = WindowStyle.None;
-            MinWidth = 230;
-            MinHeight = 180;
-            Width = (_note.Width >= 230 && _note.Width <= 1600) ? _note.Width : 315;
-            Height = (_note.Height >= 180 && _note.Height <= 1400) ? _note.Height : 325;
+            MinWidth = 250;
+            MinHeight = 185;
+            Width = (_note.Width >= 250 && _note.Width <= 1800) ? _note.Width : 360;
+            Height = (_note.Height >= 185 && _note.Height <= 1500) ? _note.Height : 335;
             Topmost = _note.IsTopmost;
             ShowInTaskbar = !_controller.Database.Settings.HideFromTaskbar;
             Opacity = ClampOpacity(_note.OpacityLevel);
@@ -79,6 +87,7 @@ namespace MeiBaiNotes
             SizeChanged += OnBoundsChanged;
             PreviewKeyDown += OnWindowPreviewKeyDown;
             PreviewMouseWheel += OnWindowPreviewMouseWheel;
+            Deactivated += delegate { CommitTitleEditMode(); };
             Closing += OnWindowClosing;
 
             _isInitializing = false;
@@ -153,66 +162,116 @@ namespace MeiBaiNotes
             rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(24) });
 
-            // 1. Header Bar
+            // =====================================================
+            // 1. Header Bar (Outer Frame Top)
+            //    [＋] [短标题框]  <--- 整段宽阔空白拖动区 --->  [工具按钮]
+            // =====================================================
             _headerBorder = new Border();
-            _headerBorder.BorderThickness = new Thickness(0, 0, 0, 1);
-            _headerBorder.Padding = new Thickness(6, 0, 6, 0);
-            _headerBorder.MouseLeftButtonDown += OnHeaderMouseLeftButtonDown;
+            _headerBorder.Background = Brushes.Transparent;
+            _headerBorder.Padding = new Thickness(5, 0, 5, 0);
 
             Grid headerGrid = new Grid();
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // Col 0: +
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // Col 1: Bounded small title pill
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // Col 2: Pure Drag Zone
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // Col 3: Right Tools
 
-            _btnNew = UiHelpers.CreateFlatIconButton("＋", "新建一张便签 (Ctrl+N)", _palette, false, 15, new Thickness(7, 3, 7, 3), delegate
+            _btnNew = UiHelpers.CreateFlatIconButton("＋", "新建一张便签 (Ctrl+N)", _palette, false, 15, new Thickness(6, 3, 6, 3), delegate
             {
+                CommitTitleEditMode();
                 _controller.CreateNewNote(false, this);
             });
             Grid.SetColumn(_btnNew, 0);
             headerGrid.Children.Add(_btnNew);
 
-            _titleBox = new TextBox();
-            _titleBox.Text = string.IsNullOrWhiteSpace(_note.Title) ? "便签" : _note.Title;
-            _titleBox.FontSize = 12.5;
-            _titleBox.FontWeight = FontWeights.SemiBold;
-            _titleBox.Background = Brushes.Transparent;
-            _titleBox.BorderThickness = new Thickness(0);
-            _titleBox.VerticalAlignment = VerticalAlignment.Center;
-            _titleBox.Margin = new Thickness(4, 0, 6, 0);
-            _titleBox.Padding = new Thickness(2, 2, 2, 2);
-            _titleBox.ToolTip = "点击可修改便签标题";
-            _titleBox.TextChanged += delegate
+            // Compact, visually framed small title box (MaxWidth 80px!)
+            _titlePillBorder = new Border();
+            _titlePillBorder.CornerRadius = new CornerRadius(4);
+            _titlePillBorder.BorderThickness = new Thickness(1);
+            _titlePillBorder.MaxWidth = 80;
+            _titlePillBorder.MinWidth = 44;
+            _titlePillBorder.Height = 23;
+            _titlePillBorder.Margin = new Thickness(3, 0, 4, 0);
+            _titlePillBorder.Padding = new Thickness(6, 0, 6, 0);
+            _titlePillBorder.VerticalAlignment = VerticalAlignment.Center;
+            _titlePillBorder.Cursor = Cursors.Hand;
+            _titlePillBorder.ToolTip = "轻点修改便签标题（按住拖动也可直接移动便签）";
+
+            Grid titleInnerGrid = new Grid();
+
+            _titleDisplayLabel = new TextBlock();
+            _titleDisplayLabel.Text = string.IsNullOrWhiteSpace(_note.Title) ? "便签" : _note.Title;
+            _titleDisplayLabel.FontSize = 12;
+            _titleDisplayLabel.FontWeight = FontWeights.SemiBold;
+            _titleDisplayLabel.VerticalAlignment = VerticalAlignment.Center;
+            _titleDisplayLabel.TextTrimming = TextTrimming.CharacterEllipsis;
+            titleInnerGrid.Children.Add(_titleDisplayLabel);
+
+            _titleEditBox = new TextBox();
+            _titleEditBox.Text = string.IsNullOrWhiteSpace(_note.Title) ? "便签" : _note.Title;
+            _titleEditBox.FontSize = 12;
+            _titleEditBox.FontWeight = FontWeights.SemiBold;
+            _titleEditBox.Width = 74;
+            _titleEditBox.MaxLength = 18;
+            _titleEditBox.Background = Brushes.Transparent;
+            _titleEditBox.BorderThickness = new Thickness(0);
+            _titleEditBox.Padding = new Thickness(0);
+            _titleEditBox.VerticalAlignment = VerticalAlignment.Center;
+            _titleEditBox.Visibility = Visibility.Collapsed;
+
+            _titleEditBox.TextChanged += delegate
             {
                 if (_isInitializing) return;
-                _note.Title = _titleBox.Text;
-                Title = string.IsNullOrWhiteSpace(_note.Title) ? "米白便签" : _note.Title;
+                _note.Title = _titleEditBox.Text;
+                _titleDisplayLabel.Text = string.IsNullOrWhiteSpace(_note.Title) ? "便签" : _note.Title;
+                Title = _titleDisplayLabel.Text;
                 _note.Touch();
-                UpdateFooterStatus();
+                UpdateFooterStatus(null);
                 _controller.NotifyNoteUpdated(_note);
             };
-            _titleBox.KeyDown += delegate(object s, KeyEventArgs e)
+            _titleEditBox.KeyDown += delegate(object s, KeyEventArgs e)
             {
-                if (e.Key == Key.Enter)
+                if (e.Key == Key.Enter || e.Key == Key.Escape)
                 {
                     e.Handled = true;
+                    CommitTitleEditMode();
                     FocusPrimaryInput();
                 }
             };
-            Grid.SetColumn(_titleBox, 1);
-            headerGrid.Children.Add(_titleBox);
+            _titleEditBox.LostFocus += delegate
+            {
+                CommitTitleEditMode();
+            };
+            titleInnerGrid.Children.Add(_titleEditBox);
 
+            _titlePillBorder.Child = titleInnerGrid;
+            _titlePillBorder.MouseLeftButtonDown += OnTitlePillMouseLeftButtonDown;
+
+            Grid.SetColumn(_titlePillBorder, 1);
+            headerGrid.Children.Add(_titlePillBorder);
+
+            // Dedicated Wide Open Drag Area between Title Pill and Right Buttons
+            _headerDragZone = new Border();
+            _headerDragZone.Background = Brushes.Transparent;
+            _headerDragZone.HorizontalAlignment = HorizontalAlignment.Stretch;
+            _headerDragZone.VerticalAlignment = VerticalAlignment.Stretch;
+            _headerDragZone.MouseLeftButtonDown += OnDragZoneMouseLeftButtonDown;
+            Grid.SetColumn(_headerDragZone, 2);
+            headerGrid.Children.Add(_headerDragZone);
+
+            // Right Action Buttons
             StackPanel rightTools = new StackPanel();
             rightTools.Orientation = Orientation.Horizontal;
             rightTools.VerticalAlignment = VerticalAlignment.Center;
 
             _btnMode = UiHelpers.CreateFlatIconButton(
-                _note.IsTodoMode ? "☑ 待办" : "待办",
+                _note.IsTodoMode ? "☑待办" : "待办",
                 "在「自由记事」与「打钩待办清单」之间切换",
                 _palette,
                 _note.IsTodoMode,
                 12,
-                new Thickness(6, 3, 6, 3),
-                ToggleNoteMode);
+                new Thickness(5, 3, 5, 3),
+                delegate { CommitTitleEditMode(); ToggleNoteMode(); });
 
             _btnPin = UiHelpers.CreateFlatIconButton(
                 "置顶",
@@ -220,17 +279,18 @@ namespace MeiBaiNotes
                 _palette,
                 _note.IsTopmost,
                 12,
-                new Thickness(6, 3, 6, 3),
-                ToggleTopmost);
+                new Thickness(5, 3, 5, 3),
+                delegate { CommitTitleEditMode(); ToggleTopmost(); });
 
             _btnLock = UiHelpers.CreateFlatIconButton(
-                "锁定",
-                "锁定位置与内容（防止贴在桌面时误触）",
+                "🔒已锁",
+                "点击解锁便签",
                 _palette,
-                _note.IsLocked,
-                12,
-                new Thickness(6, 3, 6, 3),
-                ToggleLock);
+                true,
+                11.5,
+                new Thickness(5, 3, 5, 3),
+                delegate { CommitTitleEditMode(); ToggleLock(); });
+            _btnLock.Visibility = _note.IsLocked ? Visibility.Visible : Visibility.Collapsed;
 
             _btnList = UiHelpers.CreateFlatIconButton(
                 "列表",
@@ -238,42 +298,60 @@ namespace MeiBaiNotes
                 _palette,
                 false,
                 12,
-                new Thickness(6, 3, 6, 3),
-                delegate { _controller.ShowManagerWindow(); });
+                new Thickness(5, 3, 5, 3),
+                delegate { CommitTitleEditMode(); _controller.ShowManagerWindow(); });
 
-            _btnMore = UiHelpers.CreateFlatIconButton(
-                "⋯",
-                "更多选项（字号、米白纸色、透明度、删除）",
+            _btnSettings = UiHelpers.CreateFlatIconButton(
+                "⚙",
+                "打开设置（自定义全局快捷键、RGB 内外框颜色、常规选项）",
                 _palette,
                 false,
                 13,
                 new Thickness(6, 3, 6, 3),
-                OpenMoreContextMenu);
+                delegate { CommitTitleEditMode(); _controller.ShowSettingsWindow(); });
+
+            _btnMore = UiHelpers.CreateFlatIconButton(
+                "⋯",
+                "更多选项（RGB 内外框配色、字号、透明度、删除）",
+                _palette,
+                false,
+                13,
+                new Thickness(5, 3, 5, 3),
+                delegate { CommitTitleEditMode(); OpenMoreContextMenu(); });
 
             _btnClose = UiHelpers.CreateFlatIconButton(
                 "✕",
-                "收起便签（内容已自动保存，可在「列表」中随时重新打开）",
+                "收起便签（内容已自动保存，按快捷键 Alt+S 或在「列表」中可随时打开）",
                 _palette,
                 false,
                 12,
-                new Thickness(7, 3, 7, 3),
+                new Thickness(6, 3, 6, 3),
                 HideOrDiscardWindow);
 
             rightTools.Children.Add(_btnMode);
             rightTools.Children.Add(_btnPin);
             rightTools.Children.Add(_btnLock);
             rightTools.Children.Add(_btnList);
+            rightTools.Children.Add(_btnSettings);
             rightTools.Children.Add(_btnMore);
             rightTools.Children.Add(_btnClose);
 
-            Grid.SetColumn(rightTools, 2);
+            Grid.SetColumn(rightTools, 3);
             headerGrid.Children.Add(rightTools);
             _headerBorder.Child = headerGrid;
             Grid.SetRow(_headerBorder, 0);
             rootGrid.Children.Add(_headerBorder);
 
-            // 2. Body Container (Text Mode + Todo Mode)
+            // =====================================================
+            // 2. Inner Content Box (内框：写字与待办内容区)
+            // =====================================================
+            _innerBorder = new Border();
+            _innerBorder.Margin = new Thickness(5, 0, 5, 0);
+            _innerBorder.CornerRadius = new CornerRadius(5);
+            _innerBorder.BorderThickness = new Thickness(1);
+
             _bodyContainer = new Grid();
+            _bodyContainer.MouseDown += delegate { CommitTitleEditMode(); };
 
             // 2A. Text Mode Panel
             _textModePanel = new Grid();
@@ -285,8 +363,9 @@ namespace MeiBaiNotes
             _editorBox.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
             _editorBox.BorderThickness = new Thickness(0);
             _editorBox.Background = Brushes.Transparent;
-            _editorBox.Padding = new Thickness(14, 11, 14, 8);
+            _editorBox.Padding = new Thickness(12, 10, 12, 8);
             _editorBox.Text = _note.TextContent ?? "";
+            _editorBox.GotFocus += delegate { CommitTitleEditMode(); };
             _editorBox.TextChanged += delegate
             {
                 if (_isInitializing) return;
@@ -295,14 +374,14 @@ namespace MeiBaiNotes
                     ? Visibility.Visible
                     : Visibility.Collapsed;
                 _note.Touch();
-                UpdateFooterStatus();
+                UpdateFooterStatus(null);
                 _controller.NotifyNoteUpdated(_note);
             };
 
             _watermarkText = new TextBlock();
             _watermarkText.Text = "在这里随手记事、备忘...";
             _watermarkText.IsHitTestVisible = false;
-            _watermarkText.Margin = new Thickness(16, 12, 16, 8);
+            _watermarkText.Margin = new Thickness(14, 11, 14, 8);
             _watermarkText.Visibility = string.IsNullOrEmpty(_note.TextContent)
                 ? Visibility.Visible
                 : Visibility.Collapsed;
@@ -315,7 +394,7 @@ namespace MeiBaiNotes
             ScrollViewer todoScroll = new ScrollViewer();
             todoScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             todoScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
-            todoScroll.Padding = new Thickness(12, 8, 10, 8);
+            todoScroll.Padding = new Thickness(10, 8, 8, 8);
 
             StackPanel todoOuterStack = new StackPanel();
             _todoListStack = new StackPanel();
@@ -341,6 +420,7 @@ namespace MeiBaiNotes
             {
                 e.Handled = true;
                 if (_note.IsLocked) return;
+                CommitTitleEditMode();
                 AddTodoRowAt(_note.Todos.Count, true);
             };
             Grid.SetColumn(_addTodoBtn, 0);
@@ -367,12 +447,17 @@ namespace MeiBaiNotes
 
             _bodyContainer.Children.Add(_textModePanel);
             _bodyContainer.Children.Add(_todoModePanel);
-            Grid.SetRow(_bodyContainer, 1);
-            rootGrid.Children.Add(_bodyContainer);
+            _innerBorder.Child = _bodyContainer;
+            Grid.SetRow(_innerBorder, 1);
+            rootGrid.Children.Add(_innerBorder);
 
-            // 3. Footer Bar
+            // =====================================================
+            // 3. Footer Bar (Outer Frame Bottom - Also Draggable!)
+            // =====================================================
             _footerBorder = new Border();
-            _footerBorder.Padding = new Thickness(12, 0, 8, 3);
+            _footerBorder.Background = Brushes.Transparent;
+            _footerBorder.Padding = new Thickness(10, 0, 7, 2);
+            _footerBorder.MouseLeftButtonDown += OnDragZoneMouseLeftButtonDown;
 
             Grid footerGrid = new Grid();
             footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -387,7 +472,7 @@ namespace MeiBaiNotes
             _gripGlyph = new TextBlock();
             _gripGlyph.Text = "◢";
             _gripGlyph.FontSize = 10;
-            _gripGlyph.Opacity = 0.45;
+            _gripGlyph.Opacity = 0.5;
             _gripGlyph.VerticalAlignment = VerticalAlignment.Bottom;
             _gripGlyph.IsHitTestVisible = false;
             Grid.SetColumn(_gripGlyph, 1);
@@ -399,6 +484,86 @@ namespace MeiBaiNotes
 
             _outerBorder.Child = rootGrid;
             Content = _outerBorder;
+        }
+
+        private void OnTitlePillMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (_titleEditBox.Visibility == Visibility.Visible)
+                return;
+
+            e.Handled = true;
+            if (_note.IsLocked)
+                return;
+
+            if (e.ClickCount == 2)
+            {
+                EnterTitleEditMode();
+                return;
+            }
+
+            // Allow dragging right over the title box too! If mouse did not move, treat as click-to-rename.
+            double beforeX = Left;
+            double beforeY = Top;
+            if (e.ButtonState == MouseButtonState.Pressed)
+            {
+                try { DragMove(); } catch { }
+            }
+
+            if (Math.Abs(Left - beforeX) < 2.0 && Math.Abs(Top - beforeY) < 2.0)
+            {
+                EnterTitleEditMode();
+            }
+        }
+
+        private void EnterTitleEditMode()
+        {
+            if (_note.IsLocked) return;
+            _titleDisplayLabel.Visibility = Visibility.Collapsed;
+            _titleEditBox.Text = _note.Title ?? "";
+            _titleEditBox.Visibility = Visibility.Visible;
+            _titleEditBox.Focus();
+            _titleEditBox.SelectAll();
+        }
+
+        private void CommitTitleEditMode()
+        {
+            if (_titleEditBox == null || _titleEditBox.Visibility != Visibility.Visible)
+                return;
+
+            if (string.IsNullOrWhiteSpace(_titleEditBox.Text))
+            {
+                _note.Title = "便签";
+                _titleEditBox.Text = "便签";
+            }
+            _titleDisplayLabel.Text = _note.Title;
+            Title = _note.Title;
+            _titleEditBox.Visibility = Visibility.Collapsed;
+            _titleDisplayLabel.Visibility = Visibility.Visible;
+        }
+
+        private void OnDragZoneMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            CommitTitleEditMode();
+
+            if (e.ClickCount == 2)
+            {
+                e.Handled = true;
+                ToggleTopmost();
+                return;
+            }
+
+            if (_note.IsLocked)
+                return;
+
+            if (e.ButtonState == MouseButtonState.Pressed)
+            {
+                e.Handled = true;
+                try
+                {
+                    DragMove();
+                }
+                catch { }
+            }
         }
 
         private void OnWindowLoaded(object sender, RoutedEventArgs e)
@@ -414,6 +579,8 @@ namespace MeiBaiNotes
             if (_note.IsLocked)
                 return;
 
+            CommitTitleEditMode();
+
             if (!_note.IsTodoMode)
             {
                 _editorBox.Focus();
@@ -422,27 +589,6 @@ namespace MeiBaiNotes
             else if (_todoListStack.Children.Count > 0)
             {
                 FocusTodoRow(_todoListStack.Children.Count - 1);
-            }
-        }
-
-        private void OnHeaderMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            if (e.ClickCount == 2)
-            {
-                ToggleTopmost();
-                return;
-            }
-
-            if (_note.IsLocked)
-                return;
-
-            if (e.ButtonState == MouseButtonState.Pressed)
-            {
-                try
-                {
-                    DragMove();
-                }
-                catch { }
             }
         }
 
@@ -471,7 +617,7 @@ namespace MeiBaiNotes
                 {
                     e.Handled = true;
                     _controller.SaveImmediately();
-                    _statusText.Text = "已保存在本地 ✓";
+                    UpdateFooterStatus("已保存在本地 ✓");
                 }
                 else if (e.Key == Key.OemPlus || e.Key == Key.Add)
                 {
@@ -507,17 +653,30 @@ namespace MeiBaiNotes
 
         public void ApplyThemeAndState()
         {
-            _palette = ThemeManager.Get(_note.ThemeKey);
-            Background = _palette.BodyBrush;
-            _outerBorder.Background = _palette.BodyBrush;
+            _palette = ThemeManager.ResolveForNote(_note);
+
+            // Outer Frame (外框颜色)
+            Background = _palette.HeaderBrush;
+            _outerBorder.Background = _palette.HeaderBrush;
             _outerBorder.BorderBrush = _palette.BorderBrush;
 
-            _headerBorder.Background = _palette.HeaderBrush;
-            _headerBorder.BorderBrush = _palette.BorderBrush;
+            // Small bounded title pill
+            bool outerDark = ThemeManager.GetLuminance(_palette.HeaderBg) < 135;
+            Color pillBg = outerDark
+                ? ThemeManager.ShiftBrightness(_palette.HeaderBg, 18)
+                : ThemeManager.ShiftBrightness(_palette.HeaderBg, 10);
+            _titlePillBorder.Background = new SolidColorBrush(pillBg);
+            _titlePillBorder.BorderBrush = _palette.BorderBrush;
 
-            _titleBox.Foreground = _palette.PrimaryInkBrush;
-            _titleBox.CaretBrush = _palette.PrimaryInkBrush;
-            _titleBox.IsReadOnly = _note.IsLocked;
+            _titleDisplayLabel.Foreground = _palette.HeaderInkBrush;
+            _titleDisplayLabel.Text = string.IsNullOrWhiteSpace(_note.Title) ? "便签" : _note.Title;
+            _titleEditBox.Foreground = _palette.HeaderInkBrush;
+            _titleEditBox.CaretBrush = _palette.HeaderInkBrush;
+            _titleEditBox.IsReadOnly = _note.IsLocked;
+
+            // Inner Box (内框颜色)
+            _innerBorder.Background = _palette.BodyBrush;
+            _innerBorder.BorderBrush = _palette.InnerBorderBrush;
 
             double fs = (_note.FontSize >= 11 && _note.FontSize <= 28) ? _note.FontSize : 15;
             _note.FontSize = fs;
@@ -536,8 +695,9 @@ namespace MeiBaiNotes
             _addTodoBtn.Visibility = _note.IsLocked ? Visibility.Collapsed : Visibility.Visible;
             _clearDoneLink.Foreground = _palette.MutedInkBrush;
 
-            _statusText.Foreground = _palette.MutedInkBrush;
-            _gripGlyph.Foreground = _palette.MutedInkBrush;
+            // Footer sits on Outer Frame
+            _statusText.Foreground = _palette.HeaderMutedBrush;
+            _gripGlyph.Foreground = _palette.HeaderMutedBrush;
             _gripGlyph.Visibility = _note.IsLocked ? Visibility.Hidden : Visibility.Visible;
 
             Topmost = _note.IsTopmost;
@@ -545,14 +705,19 @@ namespace MeiBaiNotes
             BuildChrome();
 
             UiHelpers.SetFlatButtonState(_btnNew, _palette, false, "＋");
-            UiHelpers.SetFlatButtonState(_btnMode, _palette, _note.IsTodoMode, _note.IsTodoMode ? "☑ 待办" : "待办");
-            UiHelpers.SetFlatButtonState(_btnPin, _palette, _note.IsTopmost, _note.IsTopmost ? "📌 置顶" : "置顶");
-            UiHelpers.SetFlatButtonState(_btnLock, _palette, _note.IsLocked, _note.IsLocked ? "🔒 已锁" : "锁定");
+            UiHelpers.SetFlatButtonState(_btnMode, _palette, _note.IsTodoMode, _note.IsTodoMode ? "☑待办" : "待办");
+            UiHelpers.SetFlatButtonState(_btnPin, _palette, _note.IsTopmost, _note.IsTopmost ? "📌置顶" : "置顶");
+            UiHelpers.SetFlatButtonState(_btnLock, _palette, true, "🔒解锁");
+            _btnLock.Visibility = _note.IsLocked ? Visibility.Visible : Visibility.Collapsed;
             UiHelpers.SetFlatButtonState(_btnList, _palette, false, "列表");
+            UiHelpers.SetFlatButtonState(_btnSettings, _palette, false, "⚙");
             UiHelpers.SetFlatButtonState(_btnMore, _palette, false, "⋯");
             UiHelpers.SetFlatButtonState(_btnClose, _palette, false, "✕");
 
-            UpdateFooterStatus();
+            if (_note.IsTodoMode && !_isInitializing)
+                RebuildTodoRows();
+
+            UpdateFooterStatus(null);
         }
 
         public void RefreshBodyContent()
@@ -578,7 +743,7 @@ namespace MeiBaiNotes
                     : Visibility.Collapsed;
                 _isInitializing = false;
             }
-            UpdateFooterStatus();
+            UpdateFooterStatus(null);
         }
 
         private void RebuildTodoRows()
@@ -613,6 +778,7 @@ namespace MeiBaiNotes
             itemBox.Padding = new Thickness(2, 1, 4, 2);
             itemBox.IsReadOnly = _note.IsLocked;
             itemBox.CaretBrush = _palette.PrimaryInkBrush;
+            itemBox.GotFocus += delegate { CommitTitleEditMode(); };
 
             Action applyCheckVisual = delegate
             {
@@ -636,7 +802,7 @@ namespace MeiBaiNotes
                 StorageService.SyncTodosToText(_note);
                 _note.Touch();
                 UpdateTodoSummaryState();
-                UpdateFooterStatus();
+                UpdateFooterStatus(null);
                 _controller.NotifyNoteUpdated(_note);
             });
             Grid.SetColumn(check, 0);
@@ -647,7 +813,7 @@ namespace MeiBaiNotes
                 entry.Text = itemBox.Text;
                 StorageService.SyncTodosToText(_note);
                 _note.Touch();
-                UpdateFooterStatus();
+                UpdateFooterStatus(null);
                 _controller.NotifyNoteUpdated(_note);
             };
 
@@ -731,7 +897,7 @@ namespace MeiBaiNotes
             StorageService.SyncTodosToText(_note);
             _note.Touch();
             UpdateTodoSummaryState();
-            UpdateFooterStatus();
+            UpdateFooterStatus(null);
             _controller.NotifyNoteUpdated(_note);
 
             if (focusNew)
@@ -753,7 +919,7 @@ namespace MeiBaiNotes
             StorageService.SyncTodosToText(_note);
             _note.Touch();
             UpdateTodoSummaryState();
-            UpdateFooterStatus();
+            UpdateFooterStatus(null);
             _controller.NotifyNoteUpdated(_note);
 
             if (focusTargetIndex >= 0 && focusTargetIndex < _todoListStack.Children.Count)
@@ -793,7 +959,7 @@ namespace MeiBaiNotes
             StorageService.SyncTodosToText(_note);
             _note.Touch();
             RebuildTodoRows();
-            UpdateFooterStatus();
+            UpdateFooterStatus(null);
             _controller.NotifyNoteUpdated(_note);
         }
 
@@ -839,20 +1005,33 @@ namespace MeiBaiNotes
             FocusPrimaryInput();
         }
 
-        private void ToggleTopmost()
+        public void SetTopmostState(bool topmost, string toastMsg)
         {
-            _note.IsTopmost = !_note.IsTopmost;
+            _note.IsTopmost = topmost;
             ApplyThemeAndState();
+            if (!string.IsNullOrEmpty(toastMsg))
+                UpdateFooterStatus(toastMsg);
             _controller.NotifyNoteUpdated(_note);
         }
 
-        private void ToggleLock()
+        public void ToggleTopmost()
         {
-            _note.IsLocked = !_note.IsLocked;
+            SetTopmostState(!_note.IsTopmost, !_note.IsTopmost ? "📌 已开启窗口置顶" : "已解除窗口置顶");
+        }
+
+        public void SetLockedState(bool locked, string toastMsg)
+        {
+            CommitTitleEditMode();
+            _note.IsLocked = locked;
             ApplyThemeAndState();
-            if (_note.IsTodoMode)
-                RebuildTodoRows();
+            if (!string.IsNullOrEmpty(toastMsg))
+                UpdateFooterStatus(toastMsg);
             _controller.NotifyNoteUpdated(_note);
+        }
+
+        public void ToggleLock()
+        {
+            SetLockedState(!_note.IsLocked, !_note.IsLocked ? "🔒 已锁定便签" : "已解锁便签");
         }
 
         private void ChangeFontSize(double delta)
@@ -866,15 +1045,19 @@ namespace MeiBaiNotes
             if (newSize > 26) newSize = 26;
             _note.FontSize = newSize;
             ApplyThemeAndState();
-            if (_note.IsTodoMode)
-                RebuildTodoRows();
             _controller.NotifyNoteUpdated(_note);
         }
 
-        private void UpdateFooterStatus()
+        public void UpdateFooterStatus(string overrideText)
         {
             if (_statusText == null)
                 return;
+
+            if (!string.IsNullOrEmpty(overrideText))
+            {
+                _statusText.Text = overrideText;
+                return;
+            }
 
             string lockPrefix = _note.IsLocked ? "已锁定 · " : "";
 
@@ -895,7 +1078,7 @@ namespace MeiBaiNotes
             else
             {
                 int charCount = (_note.TextContent ?? "").Replace("\r", "").Replace("\n", "").Length;
-                string timePart = "";
+                string timePart;
                 if (!string.IsNullOrEmpty(_note.UpdatedAt) && _note.UpdatedAt.Length >= 16)
                     timePart = _note.UpdatedAt.Substring(11, 5);
                 else
@@ -917,10 +1100,25 @@ namespace MeiBaiNotes
             miNewTodo.Click += delegate { _controller.CreateNewNote(true, this); };
             menu.Items.Add(miNewTodo);
 
+            MenuItem miLockToggle = new MenuItem
+            {
+                Header = _note.IsLocked ? "解锁便签（允许移动与编辑）" : "锁定便签在桌面（防误触移动或修改）",
+                IsCheckable = true,
+                IsChecked = _note.IsLocked
+            };
+            miLockToggle.Click += delegate { ToggleLock(); };
+            menu.Items.Add(miLockToggle);
+
             menu.Items.Add(new Separator());
 
+            MenuItem miCustomRgb = new MenuItem { Header = "自定义 RGB 颜色（内框与外框）..." };
+            miCustomRgb.Click += delegate { _controller.OpenRgbColorPicker(_note, this); };
+            menu.Items.Add(miCustomRgb);
+
             // Paper Theme Submenu
-            MenuItem miTheme = new MenuItem { Header = "纸张底色（米白系）" };
+            MenuItem miTheme = new MenuItem { Header = "推荐纸张底色预设" };
+            bool isCustom = string.Equals(_note.ThemeKey, "custom", StringComparison.OrdinalIgnoreCase) ||
+                            !string.IsNullOrEmpty(_note.CustomInnerHex) || !string.IsNullOrEmpty(_note.CustomOuterHex);
             for (int i = 0; i < ThemeManager.All.Count; i++)
             {
                 PaperPalette p = ThemeManager.All[i];
@@ -928,18 +1126,28 @@ namespace MeiBaiNotes
                 {
                     Header = p.DisplayName,
                     IsCheckable = true,
-                    IsChecked = string.Equals(_note.ThemeKey, p.Key, StringComparison.OrdinalIgnoreCase)
+                    IsChecked = !isCustom && string.Equals(_note.ThemeKey, p.Key, StringComparison.OrdinalIgnoreCase)
                 };
                 string keyCopy = p.Key;
                 sub.Click += delegate
                 {
                     _note.ThemeKey = keyCopy;
+                    _note.CustomInnerHex = "";
+                    _note.CustomOuterHex = "";
                     ApplyThemeAndState();
-                    if (_note.IsTodoMode) RebuildTodoRows();
                     _controller.NotifyNoteUpdated(_note);
                 };
                 miTheme.Items.Add(sub);
             }
+            miTheme.Items.Add(new Separator());
+            MenuItem subRgb = new MenuItem
+            {
+                Header = "打开 RGB 色块调色板...",
+                IsCheckable = true,
+                IsChecked = isCustom
+            };
+            subRgb.Click += delegate { _controller.OpenRgbColorPicker(_note, this); };
+            miTheme.Items.Add(subRgb);
             menu.Items.Add(miTheme);
 
             // Font size Submenu
@@ -980,13 +1188,17 @@ namespace MeiBaiNotes
 
             menu.Items.Add(new Separator());
 
+            MenuItem miSettings = new MenuItem { Header = "设置（自定义全局快捷键 / 常规）..." };
+            miSettings.Click += delegate { _controller.ShowSettingsWindow(); };
+            menu.Items.Add(miSettings);
+
             MenuItem miCopy = new MenuItem { Header = "复制全部内容" };
             miCopy.Click += delegate
             {
                 if (_note.IsTodoMode)
                     StorageService.SyncTodosToText(_note);
                 Clipboard.SetText(_note.TextContent ?? "");
-                _statusText.Text = "已复制到剪贴板 ✓";
+                UpdateFooterStatus("已复制到剪贴板 ✓");
             };
             menu.Items.Add(miCopy);
 
@@ -1011,7 +1223,7 @@ namespace MeiBaiNotes
                 bool ok = CreamDialog.Confirm(
                     this,
                     "删除便签",
-                    "确定要永久删除这张便签吗？\r\n（若只是暂时不看，点击右上角「✕」收起即可）",
+                    "确定要永久删除这张便签吗？\r\n（若只是暂时不看，点击右上角「✕」或按快捷键收起即可）",
                     "确定删除",
                     "取消");
                 if (!ok)
@@ -1024,6 +1236,7 @@ namespace MeiBaiNotes
 
         private void HideOrDiscardWindow()
         {
+            CommitTitleEditMode();
             if (_note.IsCompletelyEmpty() && _controller.Database.Notes.Count > 1)
             {
                 _allowPermanentClose = true;
@@ -1047,7 +1260,6 @@ namespace MeiBaiNotes
         {
             if (!_allowPermanentClose && !_controller.IsShuttingDown)
             {
-                // Alt+F4 or taskbar close hides the note safely without losing data
                 e.Cancel = true;
                 HideOrDiscardWindow();
             }

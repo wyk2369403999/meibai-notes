@@ -9,8 +9,8 @@ using System.Windows;
 [assembly: AssemblyCompany("个人自用")]
 [assembly: AssemblyProduct("米白便签")]
 [assembly: AssemblyCopyright("Copyright © 2027 个人自用")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 [assembly: ComVisible(false)]
 
 namespace MeiBaiNotes
@@ -26,6 +26,8 @@ namespace MeiBaiNotes
         {
             bool isAutoStart = false;
             bool requestQuit = false;
+            bool openSettingsOnStart = false;
+            bool openRgbOnStart = false;
 
             if (args != null)
             {
@@ -35,6 +37,10 @@ namespace MeiBaiNotes
                         isAutoStart = true;
                     else if (string.Equals(args[i], "--quit", StringComparison.OrdinalIgnoreCase))
                         requestQuit = true;
+                    else if (string.Equals(args[i], "--open-settings", StringComparison.OrdinalIgnoreCase))
+                        openSettingsOnStart = true;
+                    else if (string.Equals(args[i], "--open-rgb", StringComparison.OrdinalIgnoreCase))
+                        openRgbOnStart = true;
                 }
             }
 
@@ -112,6 +118,15 @@ namespace MeiBaiNotes
                 app.Startup += delegate
                 {
                     controller.Initialize(isAutoStart);
+                    if (openSettingsOnStart)
+                    {
+                        controller.ShowSettingsWindow();
+                    }
+                    if (openRgbOnStart)
+                    {
+                        RgbColorDialog previewDlg = new RgbColorDialog(null, System.Windows.Media.Color.FromRgb(250, 246, 238), System.Windows.Media.Color.FromRgb(237, 229, 214), true);
+                        previewDlg.Show();
+                    }
                 };
 
                 app.DispatcherUnhandledException += delegate(object s, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)

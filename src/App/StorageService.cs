@@ -57,7 +57,52 @@ namespace MeiBaiNotes
             if (db.Notes == null)
                 db.Notes = new List<NoteItem>();
 
+            NormalizeDatabase(db);
             return db;
+        }
+
+        private static void NormalizeDatabase(AppDatabase db)
+        {
+            AppSettings s = db.Settings;
+            if (!s.HotkeysInitialized)
+            {
+                s.HotkeyToggleVisible = "Alt+S";
+                s.HotkeyToggleTopmost = "Alt+T";
+                s.HotkeyNewNote = "Alt+N";
+                s.HotkeyToggleLock = "Alt+L";
+                s.HotkeysInitialized = true;
+            }
+
+            if (s.HotkeyToggleVisible == null) s.HotkeyToggleVisible = "";
+            if (s.HotkeyToggleTopmost == null) s.HotkeyToggleTopmost = "";
+            if (s.HotkeyNewNote == null) s.HotkeyNewNote = "";
+            if (s.HotkeyToggleLock == null) s.HotkeyToggleLock = "";
+
+            if (string.IsNullOrEmpty(s.DefaultThemeKey))
+                s.DefaultThemeKey = "cream";
+            if (s.DefaultCustomInnerHex == null)
+                s.DefaultCustomInnerHex = "";
+            if (s.DefaultCustomOuterHex == null)
+                s.DefaultCustomOuterHex = "";
+            if (s.DefaultFontSize < 11 || s.DefaultFontSize > 28)
+                s.DefaultFontSize = 15.0;
+
+            for (int i = 0; i < db.Notes.Count; i++)
+            {
+                NoteItem n = db.Notes[i];
+                if (string.IsNullOrEmpty(n.Id))
+                    n.Id = Guid.NewGuid().ToString("N");
+                if (string.IsNullOrEmpty(n.ThemeKey))
+                    n.ThemeKey = "cream";
+                if (n.CustomInnerHex == null)
+                    n.CustomInnerHex = "";
+                if (n.CustomOuterHex == null)
+                    n.CustomOuterHex = "";
+                if (n.Todos == null)
+                    n.Todos = new List<TodoEntry>();
+                if (n.FontSize < 11 || n.FontSize > 28)
+                    n.FontSize = 15.0;
+            }
         }
 
         private static AppDatabase TryReadFile(string filePath)
@@ -136,14 +181,15 @@ namespace MeiBaiNotes
             NoteItem welcome = new NoteItem();
             welcome.Title = "随手记事";
             welcome.ThemeKey = "cream";
-            welcome.Width = 320;
-            welcome.Height = 330;
+            welcome.Width = 365;
+            welcome.Height = 335;
             welcome.TextContent =
-                "欢迎使用米白便签！\r\n\r\n" +
-                "• 直接打字就能记事，自动保存在本机\r\n" +
-                "• 点击上方「待办」可切换为打钩清单\r\n" +
-                "• 点击「+」新建便签，「📌」窗口置顶\r\n" +
-                "• 点击「列表」可查看、搜索所有便签\r\n\r\n" +
+                "欢迎使用米白便签 v1.1！\r\n\r\n" +
+                "• 直接打字记事，按住顶部空白栏可随意拖动\r\n" +
+                "• 点击左上角标题小框可修改便签名称\r\n" +
+                "• 快捷键 Alt+S：全局一键打开 / 隐藏便签\r\n" +
+                "• 快捷键 Alt+T：全局一键置顶 / 解除置顶\r\n" +
+                "• 点击「设置」或「⋯」可自定义快捷键与 RGB 内外框配色\r\n\r\n" +
                 "（可直接清空这段文字开始使用）";
             db.Notes.Add(welcome);
             return db;

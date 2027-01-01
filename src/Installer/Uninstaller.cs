@@ -16,8 +16,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("米白便签 纯净卸载向导")]
 [assembly: AssemblyCompany("个人自用")]
 [assembly: AssemblyProduct("米白便签")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 [assembly: ComVisible(false)]
 
 namespace MeiBaiUninstaller

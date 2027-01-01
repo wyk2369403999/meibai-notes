@@ -45,6 +45,9 @@ Write-Host '[2/4] 编译主程序 米白便签.exe ...'
     "$srcDir\App\StorageService.cs" `
     "$srcDir\App\UiHelpers.cs" `
     "$srcDir\App\CreamDialog.cs" `
+    "$srcDir\App\GlobalHotkeyManager.cs" `
+    "$srcDir\App\RgbColorDialog.cs" `
+    "$srcDir\App\SettingsWindow.cs" `
     "$srcDir\App\StickyNoteWindow.cs" `
     "$srcDir\App\ManagerWindow.cs" `
     "$srcDir\App\AppController.cs" `

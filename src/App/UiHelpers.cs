@@ -173,12 +173,12 @@ namespace MeiBaiNotes
         {
             if (isActive)
             {
-                box.Background = new SolidColorBrush(Color.FromArgb(42, palette.AccentTone.R, palette.AccentTone.G, palette.AccentTone.B));
-                box.BorderBrush = new SolidColorBrush(Color.FromArgb(110, palette.AccentTone.R, palette.AccentTone.G, palette.AccentTone.B));
+                box.Background = new SolidColorBrush(Color.FromArgb(52, palette.AccentTone.R, palette.AccentTone.G, palette.AccentTone.B));
+                box.BorderBrush = new SolidColorBrush(Color.FromArgb(130, palette.AccentTone.R, palette.AccentTone.G, palette.AccentTone.B));
                 box.BorderThickness = new Thickness(1);
                 if (tb != null)
                 {
-                    tb.Foreground = palette.PrimaryInkBrush;
+                    tb.Foreground = palette.HeaderInkBrush;
                     tb.FontWeight = FontWeights.SemiBold;
                 }
             }
@@ -189,7 +189,7 @@ namespace MeiBaiNotes
                 box.BorderThickness = new Thickness(1);
                 if (tb != null)
                 {
-                    tb.Foreground = isHover ? palette.PrimaryInkBrush : new SolidColorBrush(Color.FromRgb(98, 90, 78));
+                    tb.Foreground = isHover ? palette.HeaderInkBrush : palette.HeaderMutedBrush;
                     tb.FontWeight = FontWeights.Normal;
                 }
             }

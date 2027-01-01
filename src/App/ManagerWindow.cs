@@ -133,6 +133,7 @@ namespace MeiBaiNotes
             btnBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             btnBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             btnBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            btnBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             btnBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             Border newNoteBtn = UiHelpers.CreateActionButton("＋ 新建记事贴", _palette, true, delegate
@@ -143,7 +144,7 @@ namespace MeiBaiNotes
             Grid.SetColumn(newNoteBtn, 0);
             btnBar.Children.Add(newNoteBtn);
 
-            Border newTodoBtn = UiHelpers.CreateActionButton("☑ 新建待办清单", _palette, false, delegate
+            Border newTodoBtn = UiHelpers.CreateActionButton("☑ 新建待办", _palette, false, delegate
             {
                 _controller.CreateNewNote(true, null);
             });
@@ -151,19 +152,27 @@ namespace MeiBaiNotes
             Grid.SetColumn(newTodoBtn, 1);
             btnBar.Children.Add(newTodoBtn);
 
-            Border showAllBtn = UiHelpers.CreateActionButton("全部显示到桌面", _palette, false, delegate
+            Border showAllBtn = UiHelpers.CreateActionButton("全部显示", _palette, false, delegate
             {
                 _controller.ShowAllNotesOnDesktop();
             });
+            showAllBtn.Margin = new Thickness(0, 0, 8, 0);
             Grid.SetColumn(showAllBtn, 2);
             btnBar.Children.Add(showAllBtn);
+
+            Border settingsBtn = UiHelpers.CreateActionButton("⚙ 设置", _palette, false, delegate
+            {
+                _controller.ShowSettingsWindow();
+            });
+            Grid.SetColumn(settingsBtn, 3);
+            btnBar.Children.Add(settingsBtn);
 
             _countSummaryText = new TextBlock();
             _countSummaryText.FontSize = 12;
             _countSummaryText.Foreground = _palette.MutedInkBrush;
             _countSummaryText.HorizontalAlignment = HorizontalAlignment.Right;
             _countSummaryText.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(_countSummaryText, 3);
+            Grid.SetColumn(_countSummaryText, 4);
             btnBar.Children.Add(_countSummaryText);
 
             actionSection.Children.Add(btnBar);
@@ -383,12 +392,12 @@ namespace MeiBaiNotes
 
         private UIElement BuildNoteCard(NoteItem note)
         {
-            PaperPalette notePalette = ThemeManager.Get(note.ThemeKey);
+            PaperPalette notePalette = ThemeManager.ResolveForNote(note);
 
             Border card = new Border();
             card.Background = notePalette.BodyBrush;
             card.BorderBrush = notePalette.BorderBrush;
-            card.BorderThickness = new Thickness(1);
+            card.BorderThickness = new Thickness(1, 4, 1, 1);
             card.CornerRadius = new CornerRadius(7);
             card.Padding = new Thickness(13, 10, 12, 10);
             card.Margin = new Thickness(0, 0, 0, 8);

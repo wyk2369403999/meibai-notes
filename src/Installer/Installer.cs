@@ -19,8 +19,8 @@ using WinForms = System.Windows.Forms;
 [assembly: AssemblyCompany("个人自用")]
 [assembly: AssemblyProduct("米白便签")]
 [assembly: AssemblyCopyright("Copyright © 2027 个人自用")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 [assembly: ComVisible(false)]
 
 namespace MeiBaiInstaller
@@ -48,7 +48,7 @@ namespace MeiBaiInstaller
 
         public InstallerWindow()
         {
-            Title = "安装 米白便签 v1.0";
+            Title = "安装 米白便签 v1.1";
             Width = 490;
             Height = 365;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -81,6 +81,20 @@ namespace MeiBaiInstaller
 
         public static string GetDefaultInstallDirectory()
         {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(UninstallRegPath, false))
+                {
+                    if (key != null)
+                    {
+                        object existing = key.GetValue("InstallLocation");
+                        if (existing != null && !string.IsNullOrWhiteSpace(existing.ToString()))
+                            return existing.ToString().Trim();
+                    }
+                }
+            }
+            catch { }
+
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             return System.IO.Path.Combine(localAppData, "Programs", "MeiBaiNotes");
         }
@@ -491,6 +505,21 @@ namespace MeiBaiInstaller
             }
             catch { }
 
+            try
+            {
+                Process[] procs = Process.GetProcessesByName("米白便签");
+                for (int i = 0; i < procs.Length; i++)
+                {
+                    try
+                    {
+                        if (!procs[i].WaitForExit(1500))
+                            procs[i].Kill();
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+
             Directory.CreateDirectory(targetDir);
 
             string appExePath = System.IO.Path.Combine(targetDir, "米白便签.exe");
@@ -597,7 +626,7 @@ namespace MeiBaiInstaller
                         return;
 
                     key.SetValue("DisplayName", "米白便签");
-                    key.SetValue("DisplayVersion", "1.0.0");
+                    key.SetValue("DisplayVersion", "1.1.0");
                     key.SetValue("Publisher", "个人自用");
                     key.SetValue("DisplayIcon", appExe + ",0");
                     key.SetValue("InstallLocation", installDir);
